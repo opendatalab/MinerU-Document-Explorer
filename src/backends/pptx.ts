@@ -98,9 +98,7 @@ export function createPptxBackend(store: Store): DocumentBackend {
 
       for (const slide of slides) {
         const searchText = [slide.title, slide.text].filter(Boolean).join("\n");
-        let found: RegExpExecArray | null;
-        re.lastIndex = 0;
-        while ((found = re.exec(searchText)) !== null) {
+        for (const found of searchText.matchAll(re)) {
           const content = SharedGrep.extractContext(searchText, found.index, found[0].length, 200);
           matches.push({
             address: `slide:${slide.slide_idx}`,

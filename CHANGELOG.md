@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixes
+
+- Document grep now advances past zero-length regex matches in Markdown, PDF,
+  DOCX, and PPTX instead of getting stuck.
+
 ## [1.0.9] - 2026-04-15
 
 ### Fixes
