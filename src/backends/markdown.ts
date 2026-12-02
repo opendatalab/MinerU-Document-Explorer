@@ -113,9 +113,7 @@ export function createMarkdownBackend(store: Store): DocumentBackend {
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]!;
-        let found: RegExpExecArray | null;
-        re.lastIndex = 0;
-        while ((found = re.exec(line)) !== null) {
+        for (const found of line.matchAll(re)) {
           const contextStart = Math.max(0, i - 3);
           const contextEnd = Math.min(lines.length - 1, i + 3);
           const content = lines.slice(contextStart, contextEnd + 1).join("\n");

@@ -151,9 +151,7 @@ export function createPdfBackend(store: Store): DocumentBackend {
       const matches: GrepMatch[] = [];
 
       for (const row of rows) {
-        let found: RegExpExecArray | null;
-        re.lastIndex = 0;
-        while ((found = re.exec(row.text)) !== null) {
+        for (const found of row.text.matchAll(re)) {
           const content = SharedGrep.extractContext(row.text, found.index, found[0].length, 250);
           matches.push({
             address: `pages:${row.page_idx}`,

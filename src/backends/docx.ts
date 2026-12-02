@@ -142,9 +142,7 @@ export function createDocxBackend(store: Store): DocumentBackend {
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]!;
-        let found: RegExpExecArray | null;
-        re.lastIndex = 0;
-        while ((found = re.exec(line)) !== null) {
+        for (const found of line.matchAll(re)) {
           const lineNum = i + 1;
           const contextStart = Math.max(0, i - 3);
           const contextLines = lines.slice(contextStart, i + 4);
