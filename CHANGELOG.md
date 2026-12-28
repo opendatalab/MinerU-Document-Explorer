@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Enhancements
+
+- Add collection-scoped reindexing with `qmd update -c <name>`.
+
 ## [1.0.9] - 2026-04-15
 
 ### Fixes

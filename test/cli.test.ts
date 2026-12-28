@@ -25,14 +25,7 @@ let testCounter = 0; // Unique counter for each test run
 const thisDir = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(thisDir, "..");
 const qmdScript = join(projectRoot, "src", "cli", "qmd.ts");
-// Resolve tsx binary from project's node_modules (not cwd-dependent)
-const tsxBin = (() => {
-  const candidate = join(projectRoot, "node_modules", ".bin", "tsx");
-  if (existsSync(candidate)) {
-    return candidate;
-  }
-  return join(process.cwd(), "node_modules", ".bin", "tsx");
-})();
+const tsxCli = join(projectRoot, "node_modules", "tsx", "dist", "cli.mjs");
 
 // Helper to run qmd command with test database
 async function runQmd(
@@ -42,7 +35,7 @@ async function runQmd(
   const workingDir = options.cwd || fixturesDir;
   const dbPath = options.dbPath || testDbPath;
   const configDir = options.configDir || testConfigDir;
-  const proc = spawn(tsxBin, [qmdScript, ...args], {
+  const proc = spawn(process.execPath, [tsxCli, qmdScript, ...args], {
     cwd: workingDir,
     env: {
       ...process.env,
@@ -535,6 +528,50 @@ describe("CLI Update Command", () => {
     const { stdout, exitCode } = await runQmd(["update"], { dbPath: localDbPath });
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Updating");
+  });
+
+  test("updates only the selected collection", async () => {
+    const { dbPath, configDir } = await createIsolatedTestEnv("update-selected");
+    const firstDir = join(testDir, `update-selected-first-${Date.now()}`);
+    const secondDir = join(testDir, `update-selected-second-${Date.now()}`);
+    await mkdir(firstDir, { recursive: true });
+    await mkdir(secondDir, { recursive: true });
+
+    const firstPath = join(firstDir, "first.md");
+    const secondPath = join(secondDir, "second.md");
+    const firstBefore = `first-before-${Date.now()}`;
+    const secondBefore = `second-before-${Date.now()}`;
+    const firstAfter = `first-after-${Date.now()}`;
+    const secondAfter = `second-after-${Date.now()}`;
+    await writeFile(firstPath, firstBefore);
+    await writeFile(secondPath, secondBefore);
+
+    const firstAdd = await runQmd(
+      ["collection", "add", firstDir, "--name", "first"],
+      { dbPath, configDir }
+    );
+    const secondAdd = await runQmd(
+      ["collection", "add", secondDir, "--name", "second"],
+      { dbPath, configDir }
+    );
+    expect(firstAdd.exitCode).toBe(0);
+    expect(secondAdd.exitCode).toBe(0);
+
+    await writeFile(firstPath, firstAfter);
+    await writeFile(secondPath, secondAfter);
+
+    const update = await runQmd(["update", "-c", "first"], { dbPath, configDir });
+    expect(update.exitCode).toBe(0);
+    expect(update.stdout).toContain("Updating 1 collection(s)");
+    expect(update.stdout).toContain("first");
+    expect(update.stdout).not.toContain("second");
+
+    const firstDocument = await runQmd(["get", "qmd://first/first.md"], { dbPath, configDir });
+    const secondDocument = await runQmd(["get", "qmd://second/second.md"], { dbPath, configDir });
+    expect(firstDocument.stdout).toContain(firstAfter);
+    expect(firstDocument.stdout).not.toContain(firstBefore);
+    expect(secondDocument.stdout).toContain(secondBefore);
+    expect(secondDocument.stdout).not.toContain(secondAfter);
   });
 
   test("deactivates stale docs when collection has zero matching files", async () => {
@@ -1310,7 +1347,7 @@ describe("mcp http daemon", () => {
 
   /** Spawn a foreground HTTP server (non-blocking) and return the process */
   function spawnHttpServer(port: number): import("child_process").ChildProcess {
-    const proc = spawn(tsxBin, [qmdScript, "mcp", "--http", "--port", String(port)], {
+    const proc = spawn(process.execPath, [tsxCli, qmdScript, "mcp", "--http", "--port", String(port)], {
       cwd: fixturesDir,
       env: {
         ...process.env,
@@ -1384,8 +1421,8 @@ describe("mcp http daemon", () => {
 
       const res = await fetch(`http://localhost:${port}/health`);
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.status).toBe("ok");
+      const body: unknown = await res.json();
+      expect(body).toMatchObject({ status: "ok" });
     } finally {
       proc.kill("SIGTERM");
       await new Promise(r => proc.on("close", r));
