@@ -528,7 +528,7 @@ async function showStatus(): Promise<void> {
   closeDb();
 }
 
-async function updateCollections(): Promise<void> {
+async function updateCollections(collectionFilter?: string[]): Promise<void> {
   const db = getDb();
   const storeInstance = getStore();
   // Collections are defined in YAML; no duplicate cleanup needed.
@@ -536,7 +536,20 @@ async function updateCollections(): Promise<void> {
   // Clear Ollama cache on update
   clearCache(db);
 
-  const collections = listCollections(db);
+  const requestedCollectionNames = resolveCollectionFilter(collectionFilter);
+  const allCollections = listCollections(db);
+  const collections = requestedCollectionNames.length > 0
+    ? allCollections.filter(col => requestedCollectionNames.includes(col.name))
+    : allCollections;
+
+  const missingCollections = requestedCollectionNames.filter(
+    name => !collections.some(col => col.name === name)
+  );
+  if (missingCollections.length > 0) {
+    console.error(`Collection not found in index: ${missingCollections.join(", ")}`);
+    closeDb();
+    process.exit(1);
+  }
 
   if (collections.length === 0) {
     console.log(`${c.dim}No collections found. Run 'qmd collection add .' to index markdown files.${c.reset}`);
@@ -617,7 +630,7 @@ async function updateCollections(): Promise<void> {
   const needsEmbedding = getHashesNeedingEmbedding(db);
   closeDb();
 
-  console.log(`${c.green}✓ All collections updated.${c.reset}`);
+  console.log(`${c.green}✓ ${requestedCollectionNames.length > 0 ? "Selected collection(s)" : "All collections"} updated.${c.reset}`);
   if (needsEmbedding > 0) {
     console.log(`\nRun 'qmd embed' to update embeddings (${needsEmbedding} unique hashes need vectors)`);
   }
@@ -2466,7 +2479,7 @@ function showHelp(): void {
   console.log("");
   console.log("Maintenance:");
   console.log("  qmd status                    - View index + collection health");
-  console.log("  qmd update [--pull]           - Re-index collections (optionally git pull first)");
+  console.log("  qmd update [-c <name>] [--pull] - Re-index collections (optionally git pull first)");
   console.log("  qmd embed [-f] [-c <name>]    - Generate/refresh vector embeddings");
   console.log("  qmd cleanup                   - Clear caches, vacuum DB");
   console.log("");
@@ -2843,7 +2856,7 @@ if (isMain) {
       break;
 
     case "update":
-      await updateCollections();
+      await updateCollections(cli.opts.collection as string[] | undefined);
       break;
 
     case "embed":
